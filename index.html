@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PCR Manager — Sistema de Parada Cardiorrespiratória</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --red:        #ff3b3b;
+      --red-dim:    rgba(255,59,59,.12);
+      --red-glow:   rgba(255,59,59,.3);
+      --green:      #00d68f;
+      --green-dim:  rgba(0,214,143,.1);
+      --amber:      #ffb800;
+      --amber-dim:  rgba(255,184,0,.1);
+      --blue:       #4d9fff;
+      --blue-dim:   rgba(77,159,255,.1);
+      --violet:     #bf5fff;
+      --violet-dim: rgba(191,95,255,.1);
+      --bg:         #080c10;
+      --surface:    #0d1117;
+      --panel:      #111820;
+      --border:     rgba(255,255,255,.07);
+      --border-hi:  rgba(255,255,255,.13);
+      --text:       #e8edf2;
+      --text-2:     #7a8794;
+      --text-3:     #3d4a57;
+      --mono: 'Space Mono', monospace;
+      --sans: 'DM Sans', sans-serif;
+      --r: 10px;
+    }
+
+    body { font-family: var(--sans); background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* TOPBAR */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      display: flex; align-items: center; gap: 1.5rem;
+      padding: .85rem 2rem;
+      background: rgba(13,17,23,.96);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      display: flex; align-items: center; gap: .7rem;
+      font-family: var(--mono); font-size: .9rem; font-weight: 700;
+      color: var(--red); text-transform: uppercase; letter-spacing: .12em;
+    }
+    .heartbeat { width: 28px; height: 20px; fill: none; stroke: var(--red); stroke-width: 2; stroke-linecap: round; }
+    .heartbeat-path { stroke-dasharray: 100; animation: beat 1.4s ease-in-out infinite; }
+    @keyframes beat {
+      0%,100%{ stroke-dashoffset:100; opacity:0 } 20%{ opacity:1 }
+      60%,80%{ stroke-dashoffset:0; opacity:1 } 90%{ opacity:0 }
+    }
+    .topbar-mid { flex: 1; display: flex; justify-content: center; }
+    .badge-status {
+      display: inline-flex; align-items: center; gap: .5rem;
+      padding: .35rem 1rem; border-radius: 100px;
+      font-size: .75rem; font-weight: 600; letter-spacing: .06em;
+      text-transform: uppercase; transition: all .3s;
+    }
+    .status-idle  { background: rgba(122,135,148,.1); color: var(--text-2); border: 1px solid rgba(122,135,148,.2); }
+    .status-ativa { background: var(--red-dim); color: var(--red); border: 1px solid rgba(255,59,59,.3); }
+    .status-dot   { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .status-ativa .status-dot { animation: pulse-dot 1.1s infinite; }
+    @keyframes pulse-dot { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.7);opacity:.5} }
+    .topbar-right { margin-left: auto; display: flex; gap: .5rem; }
+
+    /* APP */
+    .app { max-width: 1440px; margin: 0 auto; padding: 1.5rem 2rem; }
+
+    /* SCREEN INICIO */
+    .screen-inicio {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      min-height: calc(100vh - 64px); gap: 2rem;
+    }
+    .inicio-hero { text-align: center; }
+    .inicio-hero h1 {
+      font-family: var(--mono); font-size: 2.2rem; font-weight: 700;
+      color: var(--text); letter-spacing: -.02em; line-height: 1.15;
+    }
+    .inicio-hero h1 span { color: var(--red); }
+    .inicio-hero p { margin-top: .7rem; color: var(--text-2); font-size: .93rem; max-width: 400px; }
+    .form-card {
+      width: 100%; max-width: 500px;
+      background: var(--panel); border: 1px solid var(--border-hi);
+      border-radius: 14px; padding: 1.75rem;
+    }
+    .form-card-title {
+      font-size: .72rem; font-weight: 600; text-transform: uppercase;
+      letter-spacing: .1em; color: var(--text-2);
+      margin-bottom: 1.25rem; padding-bottom: .7rem; border-bottom: 1px solid var(--border);
+    }
+
+    /* SCREEN PARADA */
+    .screen-parada { display: none; }
+    .screen-parada.ativo { display: block; }
+
+    /* METRICS */
+    .metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 1rem; margin-bottom: 1.25rem; }
+    .metric {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: var(--r); padding: 1rem 1.2rem;
+      position: relative; overflow: hidden;
+    }
+    .metric::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; }
+    .metric-ciclos::before  { background: var(--green); }
+    .metric-meds::before    { background: var(--amber); }
+    .metric-desf::before    { background: var(--violet); }
+    .metric-equipe::before  { background: var(--blue); }
+    .metric-val { font-family: var(--mono); font-size: 2rem; font-weight: 700; line-height: 1; }
+    .metric-ciclos  .metric-val { color: var(--green); }
+    .metric-meds    .metric-val { color: var(--amber); }
+    .metric-desf    .metric-val { color: var(--violet); }
+    .metric-equipe  .metric-val { color: var(--blue); }
+    .metric-lbl { font-size: .7rem; color: var(--text-2); margin-top: .3rem; text-transform: uppercase; letter-spacing: .06em; }
+
+    /* MAIN GRID */
+    .main-grid { display: grid; grid-template-columns: 370px 1fr; gap: 1.25rem; }
+    @media (max-width: 1000px) { .main-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 700px)  { .metrics { grid-template-columns: repeat(2,1fr); } }
+    .left-col { display: flex; flex-direction: column; gap: 1.25rem; }
+
+    /* PANEL */
+    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--r); padding: 1.2rem; }
+    .panel-header { display:flex; align-items:center; gap:.6rem; margin-bottom:1rem; padding-bottom:.7rem; border-bottom:1px solid var(--border); }
+    .panel-icon { width:26px; height:26px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:.85rem; }
+    .icon-red    { background: var(--red-dim); }
+    .icon-green  { background: var(--green-dim); }
+    .icon-amber  { background: var(--amber-dim); }
+    .icon-violet { background: var(--violet-dim); }
+    .icon-blue   { background: var(--blue-dim); }
+    .panel-title { font-size:.78rem; font-weight:600; text-transform:uppercase; letter-spacing:.08em; color:var(--text-2); }
+    .panel-badge {
+      margin-left:auto; padding:.18rem .55rem; border-radius:100px;
+      font-size:.62rem; font-weight:700; text-transform:uppercase; letter-spacing:.06em;
+    }
+    .panel-danger { border-color: rgba(255,59,59,.2); }
+
+    /* CRONO */
+    .crono-wrap {
+      text-align:center; padding:1.6rem 1rem; border-radius:8px;
+      background: var(--red-dim); border:1px solid rgba(255,59,59,.18);
+    }
+    #cronometro {
+      font-family: var(--mono); font-size:3.5rem; font-weight:700;
+      color: var(--red); letter-spacing:.06em; line-height:1;
+    }
+    #cronometro.parado { color: var(--text-3); }
+    .crono-label { font-size:.7rem; color:var(--text-2); margin-top:.5rem; }
+
+    /* CICLO BOX */
+    .ciclo-box {
+      display:flex; align-items:center; gap:1.1rem; padding:.9rem;
+      border-radius:8px; background:var(--green-dim);
+      border:1px solid rgba(0,214,143,.15); margin-bottom:.9rem;
+    }
+    .ciclo-num { font-family:var(--mono); font-size:2.6rem; font-weight:700; color:var(--green); line-height:1; min-width:3ch; text-align:center; }
+    .ciclo-info { flex:1; }
+    .ciclo-timer { font-family:var(--mono); font-size:1.4rem; font-weight:700; color:var(--green); }
+    .ciclo-desc { font-size:.72rem; color:var(--text-2); margin-top:.2rem; }
+
+    /* BTN */
+    .btn {
+      display:inline-flex; align-items:center; justify-content:center; gap:.4rem;
+      padding:.62rem 1.2rem; border:none; border-radius:8px;
+      font-family:var(--sans); font-size:.875rem; font-weight:600;
+      cursor:pointer; transition:opacity .15s, transform .1s, box-shadow .2s;
+      white-space:nowrap;
+    }
+    .btn:hover:not(:disabled)  { opacity:.82; }
+    .btn:active:not(:disabled) { transform:scale(.97); }
+    .btn:disabled { opacity:.25; cursor:not-allowed; }
+    .btn-red    { background:var(--red);    color:#fff; }
+    .btn-green  { background:var(--green);  color:#000; }
+    .btn-amber  { background:var(--amber);  color:#000; }
+    .btn-blue   { background:var(--blue);   color:#fff; }
+    .btn-violet { background:var(--violet); color:#fff; }
+    .btn-ghost  { background:transparent; border:1px solid var(--border-hi); color:var(--text); }
+    .btn-red:hover:not(:disabled) { box-shadow:0 0 18px var(--red-glow); opacity:1; }
+    .btn-full { width:100%; }
+    .btn-sm   { padding:.36rem .8rem; font-size:.78rem; }
+    .btn-row  { display:flex; gap:.6rem; }
+
+    /* FIELD */
+    .field { margin-bottom:.85rem; }
+    .field:last-child { margin-bottom:0; }
+    .field label { display:block; font-size:.73rem; font-weight:500; color:var(--text-2); margin-bottom:.32rem; }
+    .field input, .field select {
+      width:100%; padding:.58rem .82rem;
+      background:var(--surface); border:1px solid var(--border-hi);
+      border-radius:8px; color:var(--text); font-family:var(--sans); font-size:.875rem;
+      transition:border-color .2s, box-shadow .2s;
+    }
+    .field input:focus, .field select:focus { outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(77,159,255,.12); }
+    .field-row { display:flex; gap:.7rem; }
+    .field-row .field { flex:1; }
+
+    /* DOSE CALC */
+    .dose-calc {
+      display:flex; align-items:center; justify-content:space-between;
+      padding:.58rem .82rem; background:var(--amber-dim);
+      border:1px solid rgba(255,184,0,.2); border-radius:8px; margin-bottom:.85rem;
+    }
+    .dose-calc label { font-size:.7rem; color:var(--text-2); }
+    #dose-mg-resultado { font-family:var(--mono); font-size:1.05rem; font-weight:700; color:var(--amber); }
+
+    /* JOULE SHORTCUTS */
+    .joule-btns { display:flex; gap:.4rem; flex-wrap:wrap; margin-bottom:.7rem; }
+    .joule-btns .btn-sm { background:var(--violet-dim); border:1px solid rgba(191,95,255,.25); color:var(--violet); }
+    .joule-btns .btn-sm:hover { background:rgba(191,95,255,.2); opacity:1; }
+
+    /* TABS */
+    .tabs { display:flex; gap:2px; background:var(--surface); border-radius:9px; padding:3px; margin-bottom:1.1rem; }
+    .tab-btn { flex:1; padding:.46rem .5rem; border:none; background:none; color:var(--text-2); cursor:pointer; border-radius:6px; font-family:var(--sans); font-size:.78rem; font-weight:600; transition:all .2s; white-space:nowrap; }
+    .tab-btn.ativo { background:var(--panel); color:var(--text); box-shadow:0 1px 3px rgba(0,0,0,.3); }
+    .tab-panel { display:none; }
+    .tab-panel.ativo { display:block; }
+
+    /* TIMELINE */
+    .timeline { list-style:none; }
+    .tl-item { display:flex; gap:.7rem; padding:.55rem 0; border-bottom:1px solid var(--border); font-size:.82rem; }
+    .tl-item:last-child { border-bottom:none; }
+    .tl-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; margin-top:.35rem; }
+    .tl-dot-rcp  { background:var(--green);  box-shadow:0 0 5px var(--green); }
+    .tl-dot-med  { background:var(--amber);  box-shadow:0 0 5px var(--amber); }
+    .tl-dot-desf { background:var(--violet); box-shadow:0 0 5px var(--violet); }
+    .tl-content  { flex:1; }
+    .tl-hora { font-size:.68rem; color:var(--text-2); font-family:var(--mono); }
+    .tl-desc { font-weight:600; color:var(--text); margin:.05rem 0; }
+    .tl-det  { font-size:.73rem; color:var(--text-2); }
+
+    /* TOAST */
+    #toast-container { position:fixed; bottom:1.5rem; right:1.5rem; z-index:999; display:flex; flex-direction:column; gap:.45rem; }
+    .toast {
+      display:flex; align-items:center; gap:.7rem;
+      background:var(--panel); border:1px solid var(--border-hi);
+      border-left:3px solid var(--green); padding:.7rem 1rem;
+      border-radius:8px; font-size:.83rem;
+      box-shadow:0 8px 30px rgba(0,0,0,.5);
+      animation:slideIn .22s cubic-bezier(.175,.885,.32,1.275);
+      max-width:300px;
+    }
+    .toast.erro { border-left-color: var(--red); }
+    @keyframes slideIn { from{transform:translateX(40px) scale(.95);opacity:0} to{transform:none;opacity:1} }
+
+    /* MODAL */
+    .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.75); backdrop-filter:blur(6px); z-index:100; align-items:center; justify-content:center; }
+    .modal-overlay.aberto { display:flex; }
+    .modal { background:var(--panel); border:1px solid var(--border-hi); border-radius:14px; padding:1.6rem; width:100%; max-width:440px; animation:modalIn .2s ease; }
+    @keyframes modalIn { from{transform:scale(.95) translateY(10px);opacity:0} to{transform:none;opacity:1} }
+    .modal h3 { font-size:1rem; font-weight:700; margin-bottom:1.1rem; }
+    .modal-footer { display:flex; gap:.7rem; justify-content:flex-end; margin-top:1.4rem; padding-top:.9rem; border-top:1px solid var(--border); }
+
+    /* EQUIPE */
+    .equipe-lista { display:flex; flex-wrap:wrap; gap:.35rem; margin:.65rem 0; min-height:28px; }
+    .tag-prof { display:inline-flex; align-items:center; gap:.3rem; padding:.28rem .7rem; background:var(--blue-dim); border:1px solid rgba(77,159,255,.2); border-radius:100px; font-size:.76rem; color:var(--blue); }
+
+    /* UTILS */
+    .hidden { display:none !important; }
+    .divider { border:none; border-top:1px solid var(--border); margin:.9rem 0; }
+    .scroll-box { max-height:300px; overflow-y:auto; }
+    .scroll-box::-webkit-scrollbar { width:3px; }
+    .scroll-box::-webkit-scrollbar-thumb { background:var(--border-hi); border-radius:3px; }
+  </style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="logo">
+    <svg class="heartbeat" viewBox="0 0 50 24">
+      <polyline class="heartbeat-path" points="0,12 8,12 12,2 18,22 24,6 30,18 36,12 50,12"/>
+    </svg>
+    PCR Manager
+  </div>
+  <div class="topbar-mid">
+    <div class="badge-status status-idle" id="status-parada">
+      <span class="status-dot"></span>
+      Sem parada ativa
+    </div>
+  </div>
+  <div class="topbar-right">
+    <button class="btn btn-ghost btn-sm" onclick="abrirModalEquipe()">👥 Equipe</button>
+  </div>
+</header>
+
+<div id="toast-container"></div>
+
+<div class="app">
+
+  <!-- TELA INÍCIO -->
+  <div class="screen-inicio" id="secao-inicio">
+    <div class="inicio-hero">
+      <h1>Iniciar <span>Atendimento</span> PCR</h1>
+      <p>Preencha os dados do paciente e registre o atendimento em tempo real.</p>
+    </div>
+    <div class="form-card">
+      <div class="form-card-title">🧑‍⚕️ Dados do Paciente</div>
+      <div class="field">
+        <label>Nome do Paciente *</label>
+        <input id="pac-nome" type="text" placeholder="Nome completo">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Idade</label>
+          <input id="pac-idade" type="number" min="0" max="130" placeholder="Anos">
+        </div>
+        <div class="field">
+          <label>Leito / Localização</label>
+          <input id="pac-leito" type="text" placeholder="Ex: UTI-03">
+        </div>
+      </div>
+      <div class="field">
+        <label>Ritmo Inicial</label>
+        <select id="ritmo-inicial">
+          <option value="desconhecido">Desconhecido</option>
+          <option value="FV">FV — Fibrilação Ventricular</option>
+          <option value="TV">TV — Taquicardia Ventricular</option>
+          <option value="AESP">AESP — Atividade Elétrica Sem Pulso</option>
+          <option value="assistolia">Assistolia</option>
+        </select>
+      </div>
+      <button class="btn btn-red btn-full" style="margin-top:.4rem" onclick="iniciarParada()">
+        🚨 INICIAR PARADA CARDÍACA
+      </button>
+    </div>
+  </div>
+
+  <!-- TELA PARADA -->
+  <div class="screen-parada" id="secao-parada">
+    <div class="metrics">
+      <div class="metric metric-ciclos">
+        <div class="metric-val" id="stat-ciclos">0</div>
+        <div class="metric-lbl">Ciclos RCP</div>
+      </div>
+      <div class="metric metric-meds">
+        <div class="metric-val" id="stat-meds">0</div>
+        <div class="metric-lbl">Medicações</div>
+      </div>
+      <div class="metric metric-desf">
+        <div class="metric-val" id="stat-desf">0</div>
+        <div class="metric-lbl">Desfibrilações</div>
+      </div>
+      <div class="metric metric-equipe">
+        <div class="metric-val" id="stat-equipe">0</div>
+        <div class="metric-lbl">Equipe</div>
+      </div>
+    </div>
+
+    <div class="main-grid">
+      <!-- COLUNA ESQUERDA -->
+      <div class="left-col">
+
+        <!-- Cronômetro -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-icon icon-red">⏱️</div>
+            <span class="panel-title">Duração da Parada</span>
+          </div>
+          <div class="crono-wrap">
+            <div id="cronometro" class="parado">00:00:00</div>
+            <div class="crono-label" id="hora-inicio-label">Aguardando início</div>
+          </div>
+        </div>
+
+        <!-- Ciclos RCP -->
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-icon icon-green">🔄</div>
+            <span class="panel-title">Ciclos de RCP</span>
+            <span class="panel-badge" id="ciclo-badge" style="background:var(--green-dim);color:var(--green);border:1px solid rgba(0,214,143,.2)">PARADO</span>
+          </div>
+          <div class="ciclo-box">
+            <div class="ciclo-num" id="ciclo-numero">—</div>
+            <div class="ciclo-info">
+              <div class="ciclo-timer" id="ciclo-timer">00:00</div>
+              <div class="ciclo-desc" id="ciclo-status">Nenhum ciclo iniciado</div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Responsável pela RCP</label>
+            <input id="rcp-responsavel" type="text" placeholder="Nome do profissional">
+          </div>
+          <div class="btn-row">
+            <button id="btn-iniciar-rcp" class="btn btn-green btn-full" onclick="iniciarCicloRCP()">▶ Iniciar</button>
+            <button id="btn-encerrar-rcp" class="btn btn-amber btn-full" onclick="encerrarCicloRCP()" disabled>⏹ Encerrar</button>
+          </div>
+        </div>
+
+        <!-- Encerrar -->
+        <div class="panel panel-danger">
+          <div class="panel-header">
+            <div class="panel-icon icon-red">🛑</div>
+            <span class="panel-title" style="color:var(--red)">Encerrar Parada</span>
+          </div>
+          <div class="field">
+            <label>Desfecho do Atendimento</label>
+            <select id="desfecho-select">
+              <option value="ROAS">ROAS — Retorno da Circulação Espontânea</option>
+              <option value="obito">Óbito</option>
+            </select>
+          </div>
+          <button class="btn btn-red btn-full" onclick="encerrarParada()">🛑 ENCERRAR ATENDIMENTO</button>
+        </div>
+      </div>
+
+      <!-- COLUNA DIREITA -->
+      <div class="panel">
+        <div class="tabs">
+          <button class="tab-btn ativo" onclick="mudarTab('medicacoes', this)">💊 Medicações</button>
+          <button class="tab-btn" onclick="mudarTab('desfibrilador', this)">⚡ Desfibrilador</button>
+          <button class="tab-btn" onclick="mudarTab('timeline', this)">📋 Eventos</button>
+        </div>
+
+        <!-- ABA MEDICAÇÕES -->
+        <div id="tab-medicacoes" class="tab-panel ativo">
+          <div class="field">
+            <label>Medicamento *</label>
+            <select id="med-nome">
+              <option value="">Selecionar...</option>
+              <option value="Epinefrina">Epinefrina 1mg/mL</option>
+              <option value="Amiodarona">Amiodarona 150mg/3mL</option>
+              <option value="Atropina">Atropina 0,5mg/mL</option>
+              <option value="Bicarbonato">Bicarbonato de Sódio 8,4%</option>
+              <option value="Lidocaína">Lidocaína 20mg/mL</option>
+              <option value="Sulfato de Magnésio">Sulfato de Magnésio 500mg/mL</option>
+              <option value="Outro">Outro</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label>Dose (mL) *</label>
+              <input id="med-dose-ml" type="number" step="0.1" min="0" placeholder="Ex: 1.0" oninput="calcularDoseMG()">
+            </div>
+            <div class="field">
+              <label>Concentração (mg/mL)</label>
+              <input id="med-conc" type="number" step="0.1" min="0" placeholder="Ex: 1.0" oninput="calcularDoseMG()">
+            </div>
+          </div>
+          <div class="dose-calc">
+            <label>Dose calculada</label>
+            <div id="dose-mg-resultado">—</div>
+          </div>
+          <div class="field">
+            <label>Profissional que administrou *</label>
+            <input id="med-usuario" type="text" placeholder="Nome do profissional">
+          </div>
+          <button class="btn btn-amber btn-full" onclick="registrarMedicacao()">+ Registrar Medicação</button>
+          <hr class="divider">
+          <div class="scroll-box"><ul class="timeline" id="lista-medicacoes"></ul></div>
+        </div>
+
+        <!-- ABA DESFIBRILADOR -->
+        <div id="tab-desfibrilador" class="tab-panel">
+          <div class="field">
+            <label>Energia em Joules *</label>
+            <div class="joule-btns">
+              <button class="btn btn-sm" onclick="setJoules(120)">120J</button>
+              <button class="btn btn-sm" onclick="setJoules(150)">150J</button>
+              <button class="btn btn-sm" onclick="setJoules(200)">200J</button>
+              <button class="btn btn-sm" onclick="setJoules(360)">360J</button>
+            </div>
+            <input id="desf-joules" type="number" min="1" max="400" placeholder="Ou digite o valor manualmente">
+          </div>
+          <div class="field">
+            <label>Tipo de Desfibrilador</label>
+            <select id="desf-tipo">
+              <option value="bifasico">Bifásico (padrão atual)</option>
+              <option value="monofasico">Monofásico</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Profissional *</label>
+            <input id="desf-usuario" type="text" placeholder="Nome do profissional">
+          </div>
+          <button class="btn btn-violet btn-full" onclick="registrarDesfibrilacao()">⚡ APLICAR CHOQUE</button>
+          <hr class="divider">
+          <div class="scroll-box"><ul class="timeline" id="lista-desfibrilacoes"></ul></div>
+        </div>
+
+        <!-- ABA TIMELINE -->
+        <div id="tab-timeline" class="tab-panel">
+          <div class="scroll-box"><ul class="timeline" id="timeline-completa"></ul></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL EQUIPE -->
+<div class="modal-overlay" id="modal-equipe">
+  <div class="modal">
+    <h3>👥 Gerenciar Equipe</h3>
+    <div class="tabs" style="margin-bottom:1rem">
+      <button class="tab-btn ativo" onclick="mudarTabModal('adicionar-equipe', this)">Adicionar à Parada</button>
+      <button class="tab-btn" onclick="mudarTabModal('cadastrar-prof', this)">Cadastrar Profissional</button>
+    </div>
+    <div id="tab-adicionar-equipe" class="tab-panel ativo">
+      <div class="field">
+        <label>Selecione o profissional</label>
+        <select id="prof-select"></select>
+      </div>
+      <div class="equipe-lista" id="equipe-atual"></div>
+      <button class="btn btn-blue" onclick="adicionarEquipe()">+ Adicionar à equipe</button>
+    </div>
+    <div id="tab-cadastrar-prof" class="tab-panel">
+      <div class="field">
+        <label>Nome *</label>
+        <input id="prof-nome" type="text" placeholder="Nome completo">
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Cargo *</label>
+          <select id="prof-cargo">
+            <option value="medico">Médico</option>
+            <option value="enfermeiro">Enfermeiro</option>
+            <option value="tecnico">Técnico</option>
+            <option value="residente">Residente</option>
+            <option value="outro">Outro</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Registro (CRM/COREN)</label>
+          <input id="prof-registro" type="text" placeholder="Opcional">
+        </div>
+      </div>
+      <button class="btn btn-green" onclick="cadastrarProfissional()">Cadastrar</button>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-ghost btn-sm" onclick="fecharModal('modal-equipe')">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══ ESTADO ═══════════════════════════════════════════════════
+let paradaAtual=null, cicloAtualId=null;
+let intervaloParada=null, intervaloCiclo=null;
+let inicioParada=null, inicioCiclo=null;
+
+// ── FORMATADORES ─────────────────────────────────────────────
+function formatarTempo(ms){
+  const s=Math.floor(ms/1000);
+  return [Math.floor(s/3600),Math.floor((s%3600)/60),s%60].map(n=>String(n).padStart(2,'0')).join(':');
+}
+function formatarTempoCurto(ms){
+  const s=Math.floor(ms/1000);
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}
+function formatarHora(d){ return new Date(d).toLocaleTimeString('pt-BR'); }
+
+// ── TOAST ─────────────────────────────────────────────────────
+function toast(msg, erro=false){
+  const el=document.createElement('div');
+  el.className='toast'+(erro?' erro':'');
+  el.textContent=msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(()=>el.remove(), 3500);
+}
+
+// ── API ───────────────────────────────────────────────────────
+async function api(url, opts={}){
+  try{
+    const res=await fetch(url,{headers:{'Content-Type':'application/json'},...opts,body:opts.body?JSON.stringify(opts.body):undefined});
+    const data=await res.json();
+    if(!res.ok) throw new Error(data.erro||'Erro desconhecido');
+    return data;
+  }catch(err){ toast('❌ '+err.message,true); throw err; }
+}
+
+// ── TABS ──────────────────────────────────────────────────────
+function mudarTab(painel, btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('ativo'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('ativo'));
+  document.getElementById('tab-'+painel).classList.add('ativo');
+  btn.classList.add('ativo');
+}
+function mudarTabModal(painel, btn){
+  const modal=btn.closest('.modal');
+  modal.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('ativo'));
+  modal.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('ativo'));
+  document.getElementById('tab-'+painel).classList.add('ativo');
+  btn.classList.add('ativo');
+}
+
+// ── MODAIS ────────────────────────────────────────────────────
+function fecharModal(id){ document.getElementById(id).classList.remove('aberto'); }
+async function abrirModalEquipe(){
+  document.getElementById('modal-equipe').classList.add('aberto');
+  await carregarProfissionais();
+  if(paradaAtual) atualizarEquipeUI(paradaAtual.equipe||[]);
+}
+
+// ── INICIAR PARADA ────────────────────────────────────────────
+async function iniciarParada(){
+  const nome=document.getElementById('pac-nome').value.trim();
+  if(!nome){ toast('Informe o nome do paciente',true); return; }
+  const parada=await api('/api/parada',{
+    method:'POST',
+    body:{
+      paciente:{nome, idade:parseInt(document.getElementById('pac-idade').value)||null, leito:document.getElementById('pac-leito').value.trim()},
+      ritmoInicial:document.getElementById('ritmo-inicial').value
+    }
+  });
+  paradaAtual=parada;
+  inicioParada=new Date(parada.HorarioInicio);
+
+  document.getElementById('secao-inicio').style.display='none';
+  document.getElementById('secao-parada').classList.add('ativo');
+
+  const badge=document.getElementById('status-parada');
+  badge.innerHTML=`<span class="status-dot"></span> 🚨 PARADA ATIVA — ${nome}`;
+  badge.className='badge-status status-ativa';
+
+  document.getElementById('hora-inicio-label').textContent=`Início: ${inicioParada.toLocaleTimeString('pt-BR')}`;
+  document.getElementById('cronometro').classList.remove('parado');
+  intervaloParada=setInterval(()=>{
+    document.getElementById('cronometro').textContent=formatarTempo(Date.now()-inicioParada);
+  },1000);
+  toast(`✅ Parada iniciada — ${nome}`);
+}
+
+// ── ENCERRAR PARADA ───────────────────────────────────────────
+async function encerrarParada(){
+  if(!paradaAtual||!confirm('Encerrar este atendimento?')) return;
+  await api(`/api/parada/${paradaAtual._id}/encerrar`,{method:'PATCH',body:{desfecho:document.getElementById('desfecho-select').value}});
+  clearInterval(intervaloParada); clearInterval(intervaloCiclo);
+  paradaAtual=null; cicloAtualId=null;
+  document.getElementById('secao-parada').classList.remove('ativo');
+  document.getElementById('secao-inicio').style.display='';
+  const badge=document.getElementById('status-parada');
+  badge.innerHTML=`<span class="status-dot"></span> Sem parada ativa`;
+  badge.className='badge-status status-idle';
+  document.getElementById('cronometro').textContent='00:00:00';
+  document.getElementById('cronometro').classList.add('parado');
+  document.getElementById('hora-inicio-label').textContent='Aguardando início';
+  ['lista-medicacoes','lista-desfibrilacoes','timeline-completa'].forEach(id=>document.getElementById(id).innerHTML='');
+  ['stat-ciclos','stat-meds','stat-desf','stat-equipe'].forEach(id=>document.getElementById(id).textContent='0');
+  toast('✅ Atendimento encerrado e registrado');
+}
+
+// ── CICLOS RCP ────────────────────────────────────────────────
+async function iniciarCicloRCP(){
+  if(!paradaAtual) return;
+  const responsavel=document.getElementById('rcp-responsavel').value.trim();
+  // CORRIGIDO: server agora retorna {parada, cicloAtual}
+  const resp=await api(`/api/parada/${paradaAtual._id}/rcp/iniciar`,{method:'POST',body:{responsavel:responsavel||'Não informado'}});
+  cicloAtualId=resp.cicloAtual._id;
+  inicioCiclo=new Date(resp.cicloAtual.inicio);
+  paradaAtual=resp.parada;
+  document.getElementById('ciclo-numero').textContent=resp.cicloAtual.numero;
+  document.getElementById('ciclo-status').textContent=`Início: ${formatarHora(resp.cicloAtual.inicio)} — ${resp.cicloAtual.responsavel}`;
+  document.getElementById('ciclo-badge').textContent='EM CURSO';
+  clearInterval(intervaloCiclo);
+  intervaloCiclo=setInterval(()=>{
+    document.getElementById('ciclo-timer').textContent=formatarTempoCurto(Date.now()-inicioCiclo);
+  },1000);
+  document.getElementById('btn-iniciar-rcp').disabled=true;
+  document.getElementById('btn-encerrar-rcp').disabled=false;
+  document.getElementById('stat-ciclos').textContent=paradaAtual.ciclosRCP.length;
+  adicionarEvento('rcp',`Ciclo RCP #${resp.cicloAtual.numero} iniciado`,`Por: ${resp.cicloAtual.responsavel}`,new Date());
+  toast(`▶ Ciclo RCP #${resp.cicloAtual.numero} iniciado`);
+}
+
+async function encerrarCicloRCP(){
+  if(!paradaAtual||!cicloAtualId) return;
+  const resp=await api(`/api/parada/${paradaAtual._id}/rcp/${cicloAtualId}/encerrar`,{method:'PATCH'});
+  clearInterval(intervaloCiclo);
+  const dur=resp.ciclo.duracaoSegundos;
+  document.getElementById('ciclo-timer').textContent='00:00';
+  document.getElementById('ciclo-status').textContent=`Encerrado — ${dur}s`;
+  document.getElementById('ciclo-badge').textContent='PARADO';
+  cicloAtualId=null; paradaAtual=resp.parada;
+  document.getElementById('btn-iniciar-rcp').disabled=false;
+  document.getElementById('btn-encerrar-rcp').disabled=true;
+  adicionarEvento('rcp',`Ciclo RCP #${resp.ciclo.numero} encerrado`,`Duração: ${dur}s`,new Date());
+  toast(`⏹ Ciclo encerrado — ${dur} segundos`);
+}
+
+// ── MEDICAÇÕES ────────────────────────────────────────────────
+function calcularDoseMG(){
+  const ml=parseFloat(document.getElementById('med-dose-ml').value);
+  const conc=parseFloat(document.getElementById('med-conc').value);
+  document.getElementById('dose-mg-resultado').textContent=(ml&&conc)?`${(ml*conc).toFixed(2)} mg`:'—';
+}
+
+async function registrarMedicacao(){
+  if(!paradaAtual) return;
+  const nome=document.getElementById('med-nome').value;
+  const doseML=parseFloat(document.getElementById('med-dose-ml').value);
+  const conc=parseFloat(document.getElementById('med-conc').value)||null;
+  const usuario=document.getElementById('med-usuario').value.trim();
+  if(!nome||!doseML||!usuario){ toast('Preencha medicamento, dose e profissional',true); return; }
+  const med=await api(`/api/parada/${paradaAtual._id}/medicacao`,{method:'POST',body:{nome,doseML,concentracaoMGML:conc,usuario}});
+  document.getElementById('stat-meds').textContent=parseInt(document.getElementById('stat-meds').textContent)+1;
+  const descDose=med.doseMG?`${med.doseML}mL (${med.doseMG}mg)`:`${med.doseML}mL`;
+  adicionarItemLista('lista-medicacoes','med',`<span style="color:var(--amber)">${med.nome}</span> — ${descDose}`,`Por: ${med.usuario} | ${formatarHora(med.horaAdministracao)}`);
+  adicionarEvento('med',`💊 ${med.nome} ${descDose}`,`Por: ${med.usuario}`,new Date(med.horaAdministracao));
+  document.getElementById('med-dose-ml').value='';
+  document.getElementById('dose-mg-resultado').textContent='—';
+  toast(`✅ ${med.nome} registrada`);
+}
+
+// ── DESFIBRILADOR ─────────────────────────────────────────────
+function setJoules(val){ document.getElementById('desf-joules').value=val; }
+
+async function registrarDesfibrilacao(){
+  if(!paradaAtual) return;
+  const joules=parseInt(document.getElementById('desf-joules').value);
+  const tipo=document.getElementById('desf-tipo').value;
+  const usuario=document.getElementById('desf-usuario').value.trim();
+  if(!joules||!usuario){ toast('Preencha joules e profissional',true); return; }
+  // CORRIGIDO: rota correta é "desfibrilacao" (não "desfribrilacao")
+  const desf=await api(`/api/parada/${paradaAtual._id}/desfibrilacao`,{method:'POST',body:{joules,tipo,usuario}});
+  document.getElementById('stat-desf').textContent=parseInt(document.getElementById('stat-desf').textContent)+1;
+  adicionarItemLista('lista-desfibrilacoes','desf',`<span style="color:var(--violet)">⚡ ${desf.joules}J — ${desf.tipo}</span>`,`Por: ${desf.usuario} | ${formatarHora(desf.horario)}`);
+  adicionarEvento('desf',`⚡ Desfibrilação ${desf.joules}J (${desf.tipo})`,`Por: ${desf.usuario}`,new Date(desf.horario));
+  document.getElementById('desf-joules').value='';
+  toast(`⚡ Choque ${desf.joules}J registrado`);
+}
+
+// ── EQUIPE ────────────────────────────────────────────────────
+async function carregarProfissionais(){
+  const profs=await api('/api/profissional');
+  const sel=document.getElementById('prof-select');
+  sel.innerHTML=profs.length
+    ?profs.map(p=>`<option value="${p._id}">${p.nome} — ${p.cargo}</option>`).join('')
+    :'<option value="">Nenhum profissional cadastrado</option>';
+}
+
+async function cadastrarProfissional(){
+  const nome=document.getElementById('prof-nome').value.trim();
+  const cargo=document.getElementById('prof-cargo').value;
+  const registro=document.getElementById('prof-registro').value.trim();
+  if(!nome){ toast('Informe o nome',true); return; }
+  await api('/api/profissional',{method:'POST',body:{nome,cargo,registro}});
+  toast(`✅ ${nome} cadastrado`);
+  document.getElementById('prof-nome').value='';
+  await carregarProfissionais();
+}
+
+async function adicionarEquipe(){
+  if(!paradaAtual){ toast('Inicie uma parada primeiro',true); return; }
+  const profId=document.getElementById('prof-select').value;
+  if(!profId) return;
+  const equipe=await api(`/api/parada/${paradaAtual._id}/equipe`,{method:'PATCH',body:{profissionalId:profId}});
+  atualizarEquipeUI(equipe);
+  document.getElementById('stat-equipe').textContent=equipe.length;
+  toast('✅ Profissional adicionado à equipe');
+}
+
+function atualizarEquipeUI(equipe){
+  document.getElementById('equipe-atual').innerHTML=
+    equipe.map(p=>`<span class="tag-prof">👤 ${p.nome||'Profissional'}</span>`).join('');
+}
+
+// ── HELPERS UI ────────────────────────────────────────────────
+function adicionarItemLista(listaId, tipo, titulo, detalhe){
+  const li=document.createElement('li');
+  li.className='tl-item';
+  li.innerHTML=`<div class="tl-dot tl-dot-${tipo}"></div><div class="tl-content"><div class="tl-desc">${titulo}</div><div class="tl-det">${detalhe}</div></div>`;
+  document.getElementById(listaId).prepend(li);
+}
+
+function adicionarEvento(tipo, desc, detalhe, data){
+  const li=document.createElement('li');
+  li.className='tl-item';
+  li.innerHTML=`<div class="tl-dot tl-dot-${tipo}"></div><div class="tl-content"><div class="tl-hora">${formatarHora(data)}</div><div class="tl-desc">${desc}</div><div class="tl-det">${detalhe}</div></div>`;
+  document.getElementById('timeline-completa').prepend(li);
+}
+</script>
+</body>
+</html>
